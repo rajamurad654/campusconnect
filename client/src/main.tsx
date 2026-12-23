@@ -19,6 +19,7 @@ import UserLayout from './pages/UserLayout';
 import MyChats from './pages/MyChats';
 import ReviewClaims from './pages/ReviewClaims';
 import MyPosts from './pages/MyPosts';
+import ForgotPassword from './pages/ForgotPassword';
 
 import './index.css'
 
@@ -30,6 +31,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <Route path="/" element={<App />} />
           <Route path="/signin" element={<SignIn />} />
           <Route path="/signup" element={<SignUp />} />
+          
+             <Route path="/forgot-password" element={<ForgotPassword />} />
                     <Route path="/complaints" element={<Complaints />} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/admin" element={<AdminLayout />}>

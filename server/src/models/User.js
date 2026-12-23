@@ -18,6 +18,9 @@ const userSchema = new mongoose.Schema(
             warnings: [{ message: String, createdAt: { type: Date, default: Date.now } }],
     resetOtpHash: { type: String, select: false },
     resetOtpExpires: Date,
+        resetOtpHash: { type: String, select: false },
+    resetOtpExpires: Date,
+    resetOtpAttempts: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

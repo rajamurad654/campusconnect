@@ -7,6 +7,20 @@ export const createPost = async (req, res) => {
   let uploaded = [];
 
   try {
+    // ==========================================
+    // POST LIMIT CHECK (3 posts per day)
+    // ==========================================
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const todayCount = await Post.countDocuments({
+      author: req.user._id,
+      createdAt: { $gte: oneDayAgo },
+    });
+    if (todayCount >= 3) {
+      return res.status(429).json({
+        message: "You can only post 3 items per day. Please try again tomorrow.",
+      });
+    }
+
     const {
       type,
       title,

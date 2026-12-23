@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import MisId from "../models/MisId.js";
+import { sendOtpEmail } from "../utils/mailer.js";
 import { namesMatch } from "../utils/studentName.js";
 
 const MAX_ATTEMPTS = 5;
@@ -313,6 +314,109 @@ export const adminLogin = async (req, res) => {
     });
   } catch (err) {
     console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+// ==========================================
+// 6. FORGOT PASSWORD (OTP bhejna)
+// ==========================================
+export const forgotPassword = async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ message: "Email is required" });
+
+    const user = await User.findOne({ email: String(email).trim().toLowerCase() });
+    if (!user) return res.status(404).json({ message: "No account found with this email" });
+
+    // 6-digit OTP generate karein
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpHash = await bcrypt.hash(otp, 10);
+
+    user.resetOtpHash = otpHash;
+    user.resetOtpExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 min
+    user.resetOtpAttempts = 0;
+    await user.save();
+
+    await sendOtpEmail(user.email, otp);
+
+    res.json({ message: "OTP sent to your email. Valid for 15 minutes." });
+  } catch (err) {
+    console.error("Forgot Password Error:", err);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ==========================================
+// 7. VERIFY OTP
+// ==========================================
+export const verifyOtp = async (req, res) => {
+  try {
+    const { email, otp } = req.body;
+    if (!email || !otp) return res.status(400).json({ message: "Email and OTP are required" });
+
+    const user = await User.findOne({ email: String(email).trim().toLowerCase() }).select("+resetOtpHash");
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    if (!user.resetOtpHash || !user.resetOtpExpires) {
+      return res.status(400).json({ message: "No OTP requested. Please request a new one." });
+    }
+
+    if (user.resetOtpExpires < new Date()) {
+      return res.status(400).json({ message: "OTP has expired. Please request a new one." });
+    }
+
+    if (user.resetOtpAttempts >= 5) {
+      return res.status(429).json({ message: "Too many wrong attempts. Please request a new OTP." });
+    }
+
+    const ok = await bcrypt.compare(String(otp), user.resetOtpHash);
+    if (!ok) {
+      user.resetOtpAttempts += 1;
+      await user.save();
+      return res.status(400).json({ message: "Invalid OTP" });
+    }
+
+    // OTP sahi hai — ek short-lived reset token bhejein
+    const resetToken = jwt.sign({ id: user._id, purpose: "reset" }, process.env.JWT_SECRET, { expiresIn: "10m" });
+
+    res.json({ message: "OTP verified", resetToken });
+  } catch (err) {
+    console.error("Verify OTP Error:", err);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ==========================================
+// 8. RESET PASSWORD
+// ==========================================
+export const resetPassword = async (req, res) => {
+  try {
+    const { resetToken, newPassword } = req.body;
+    if (!resetToken || !newPassword) {
+      return res.status(400).json({ message: "Reset token and new password are required" });
+    }
+
+    const decoded = jwt.verify(resetToken, process.env.JWT_SECRET);
+    if (decoded.purpose !== "reset") {
+      return res.status(400).json({ message: "Invalid reset token" });
+    }
+
+    const user = await User.findById(decoded.id).select("+passwordHash");
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    user.passwordHash = await bcrypt.hash(String(newPassword), 12);
+    user.passwordChangedAt = new Date();
+    user.resetOtpHash = undefined;
+    user.resetOtpExpires = undefined;
+    user.resetOtpAttempts = 0;
+    await user.save();
+
+    res.json({ message: "Password reset successfully. Please sign in." });
+  } catch (err) {
+    if (err.name === "TokenExpiredError") {
+      return res.status(400).json({ message: "Reset session expired. Please request a new OTP." });
+    }
+    console.error("Reset Password Error:", err);
     res.status(500).json({ message: "Server error" });
   }
 };

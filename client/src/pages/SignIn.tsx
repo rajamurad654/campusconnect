@@ -56,6 +56,9 @@ export default function SignIn() {
         <Link to="/signup" className="font-bold text-[#147860]">
           Create an account
         </Link>
+        <Link to="/forgot-password" className="text-xs font-bold text-[#12395b] hover:underline">
+  Forgot Password?
+</Link>
       </p>
     </AuthShell>
   );
